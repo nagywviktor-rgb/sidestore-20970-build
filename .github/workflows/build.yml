@@ -44,23 +44,44 @@ jobs:
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: ${{ inputs.runner == 'xcode-27' && '27.2' || '26.6' }}
+      - name: Verify packaging tool
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch=$(uname -m)
+          case "$arch" in
+            x86_64) digest=d15baf446b7908b202210f3d852e8ba794c6fba4d7f83fe55f9db89b2a2ff9f6 ;;
+            arm64) digest=99b8c3052c188184e259b9c512f8ceb7c40ca89e44c99bb96b38c4bd635ff4df ;;
+            *) exit 1 ;;
+          esac
+          cd "$RUNNER_TEMP"
+          mkdir -p packaging
+          curl -fsSL --retry 3 "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_$arch" -o packaging/ldid
+          echo "$digest  packaging/ldid" | shasum -a 256 -c -
+          chmod +x packaging/ldid
+          echo "$RUNNER_TEMP/packaging" >> "$GITHUB_PATH"
+          command -v xcbeautify
       - name: Prepare the source archive
         working-directory: app
         shell: bash
         run: |
           set -euo pipefail
           xcodebuild -version
-          brew install ldid xcbeautify
           version=$(python3 scripts/ci/workflow.py get-marketing-version)
           python3 scripts/ci/workflow.py set-marketing-version "$version-test.20970+963bb45"
           tar --exclude='.git' -czf ../SideStore-source.tar.gz .
-      - name: Build and package for local signing
+      - name: Compile for iPhone
         working-directory: app
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p build/logs
-          NSUnbufferedIO=YES make -B build 2>&1 | tee build/logs/build.log | xcbeautify --renderer github-actions
+          NSUnbufferedIO=YES make -B build 2>&1 | tee build/logs/build.log | xcbeautify --renderer github-actions || { tail -100 build/logs/build.log; exit 1; }
+      - name: Package for local signing
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
           make fakesign
           make ipa
           unzip -tq SideStore.ipa
