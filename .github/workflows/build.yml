@@ -8,13 +8,14 @@ on:
         options:
           - xcode-27
           - macos-26
+          - macos-26-intel
         default: xcode-27
 permissions:
   contents: read
 jobs:
   build:
     if: github.event.repository.private == false
-    runs-on: ${{ inputs.runner == 'macos-26' && 'macos-26' || 'xcode-27' }}
+    runs-on: ${{ inputs.runner == 'macos-26-intel' && 'macos-26-intel' || inputs.runner == 'macos-26' && 'macos-26' || 'xcode-27' }}
     timeout-minutes: 45
     env:
       SIDESTORE: a6cb0e7b5cbe8ab5feef2a357dc9a6bdd6ad5aa0
@@ -42,7 +43,7 @@ jobs:
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
-          xcode-version: ${{ inputs.runner == 'macos-26' && '26.6' || '27.2' }}
+          xcode-version: ${{ inputs.runner == 'xcode-27' && '27.2' || '26.6' }}
       - name: Prepare the source archive
         working-directory: app
         shell: bash
