@@ -1,11 +1,20 @@
 name: SideStore sign-in test
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Standard GitHub-hosted Mac
+        type: choice
+        options:
+          - xcode-27
+          - macos-26
+        default: xcode-27
 permissions:
   contents: read
 jobs:
   build:
     if: github.event.repository.private == false
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner == 'macos-26' && 'macos-26' || 'xcode-27' }}
     timeout-minutes: 45
     env:
       SIDESTORE: a6cb0e7b5cbe8ab5feef2a357dc9a6bdd6ad5aa0
@@ -30,10 +39,10 @@ jobs:
           cd ../..
           git submodule status --recursive
           git rev-parse HEAD
-      - name: Select Xcode 27.2
+      - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
-          xcode-version: '27.2'
+          xcode-version: ${{ inputs.runner == 'macos-26' && '26.6' || '27.2' }}
       - name: Prepare the source archive
         working-directory: app
         shell: bash
