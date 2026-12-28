@@ -1,0 +1,71 @@
+name: SideStore sign-in test
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.event.repository.private == false
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      SIDESTORE: a6cb0e7b5cbe8ab5feef2a357dc9a6bdd6ad5aa0
+      SIDESIGN: 963bb456041407535948aed989185cce8c129073
+    steps:
+      - name: Fetch pinned public sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init app
+          cd app
+          git remote add origin https://github.com/SideStore/SideStore.git
+          git fetch --no-tags --depth=1 origin "$SIDESTORE"
+          git checkout --detach "$SIDESTORE"
+          git submodule update --init --recursive --depth=1
+          cd Dependencies/SideSign
+          test "$(git rev-parse HEAD)" = 752d1ef602aa792a432ffa1e71646dc1ecf7363c
+          git fetch --no-tags --depth=2 origin "$SIDESIGN"
+          test "$(git rev-parse "$SIDESIGN^")" = "$(git rev-parse HEAD)"
+          git checkout --detach "$SIDESIGN"
+          git diff --stat HEAD^ HEAD
+          cd ../..
+          git submodule status --recursive
+          git rev-parse HEAD
+      - name: Select Xcode 27.2
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: '27.2'
+      - name: Prepare the source archive
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          brew install ldid xcbeautify
+          version=$(python3 scripts/ci/workflow.py get-marketing-version)
+          python3 scripts/ci/workflow.py set-marketing-version "$version-test.20970+963bb45"
+          tar --exclude='.git' -czf ../SideStore-source.tar.gz .
+      - name: Build and package for local signing
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/logs
+          NSUnbufferedIO=YES make -B build 2>&1 | tee build/logs/build.log | xcbeautify --renderer github-actions
+          make fakesign
+          make ipa
+          unzip -tq SideStore.ipa
+          plutil -p SideStore.xcarchive/Products/Applications/SideStore.app/Info.plist | grep -E 'CFBundle(ShortVersionString|Identifier|Version)'
+          mv SideStore.ipa ../SideStore-20970.ipa
+          cd ..
+          shasum -a 256 SideStore-20970.ipa SideStore-source.tar.gz | tee SHA256SUMS
+      - name: Upload IPA, matching source and checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: SideStore-20970
+          path: |
+            SideStore-20970.ipa
+            SideStore-source.tar.gz
+            SHA256SUMS
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
